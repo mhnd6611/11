@@ -1,4 +1,4 @@
-name: RT 24-7 Seamless Handoff
+name: Install packages
 
 on:
   workflow_dispatch:
