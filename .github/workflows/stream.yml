@@ -3,6 +3,11 @@ name: Install packages
 on:
   workflow_dispatch:
 
+# ⬇️ هذا السطر السحري يخلي جيثاب يطفي أي رون قديم فوراً ⬇️
+concurrency:
+  group: sxb-stream
+  cancel-in-progress: true
+
 permissions:
   actions: write
   contents: read
@@ -55,7 +60,8 @@ jobs:
         run: |
           setsid nohup bash -c "
             sleep 19200
-            gh workflow run main.yml --ref '${{ github.ref_name }}'
+            # ⬇️ تم تصحيح اسم الملف هنا ليكون stream.yml ⬇️
+            gh workflow run stream.yml --ref '${{ github.ref_name }}'
           " >/tmp/sched.log 2>&1 < /dev/null &
           echo "✅ تم جدولة الرن التالي"
 
