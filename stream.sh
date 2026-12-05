@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  SXB Broadcast — V21 (Direct Pipe - Bulletproof)
+#  SXB Broadcast — V22 (Smart Takeover)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Hook"
@@ -124,17 +124,31 @@ PYEOF
 fi
 
 # ═══════════════════════════════════════════════════
-#  منطق التسليم والتسلّم
+#  منطق التسليم والتسلّم (تم تصحيحه)
 # ═══════════════════════════════════════════════════
 echo "🔍 البحث عن رنات قديمة شغالة..."
-OLD_RUNS=$(gh run list --workflow="main.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
+# ⬇️ تم تغيير main.yml إلى stream.yml ⬇️
+OLD_RUNS=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
 
 if [ -n "$OLD_RUNS" ]; then
     for R in $OLD_RUNS; do
+        echo "🔪 جاري إلغاء الرون القديم: $R"
         timeout 10 gh run cancel "$R" 2>/dev/null || true
     done
-    echo "⏳ انتظار 3 ثوانٍ لتحرير اتصال Restream..."
+    
+    # انتظار ذكي: ننتظر لحد ما يختفي الرون القديم من قائمة in_progress
+    echo "⏳ انتظار إغلاق الرون القديم بالكامل..."
+    for i in {1..30}; do
+        STILL_RUNNING=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
+        if [ -z "$STILL_RUNNING" ]; then
+            echo "✅ الرون القديم انتهى."
+            break
+        fi
+        sleep 1
+    done
     sleep 3
+else
+    echo "✅ لا يوجد رون قديم."
 fi
 
 # ═══════════════════════════════════════════════════
@@ -149,7 +163,6 @@ kill_all() {
         wait "$STANDBY_PID" 2>/dev/null
         STANDBY_PID=""
     fi
-    # إغلاق أي عملية معلقة تابعة للسكربت
     pkill -P $$ 2>/dev/null
 }
 
