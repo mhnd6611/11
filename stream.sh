@@ -23,7 +23,7 @@ mkdir -p "$WORKDIR"
 # ═══════════════════════════════════════════════════
 OVERLAY_MODE="A"  # إذا صار تعليق، خله B عشان يطفي النص ويرتاح السيرفر
 OVERLAY_TEXT="قناة مايكي | W1pey | بث دربحه بالبايو قناتي اليوتيوب"   
-OVERLAY_COLOR="#8A2BE2"             
+OVERLAY_COLOR="ff0000"             
 OVERLAY_FONT_SIZE="45"            
 OVERLAY_INTERVAL_MIN="5"          
 OVERLAY_DURATION_SEC="0"         
