@@ -5,7 +5,7 @@ set +m
 #  SXB Broadcast — V21 (Direct Pipe - Bulletproof)
 # ═══════════════════════════════════════════════════
 
-STREAMER="W1pey"
+STREAMER="Hook"
 TITLE_AR="بث دربحه في البايو"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 LOGO_URL="https://h.top4top.io/p_3966xt60d0.png"
@@ -22,7 +22,7 @@ mkdir -p "$WORKDIR"
 #  ⭐ إعدادات النص العلوي
 # ═══════════════════════════════════════════════════
 OVERLAY_MODE="A"  # إذا صار تعليق، خله B عشان يطفي النص ويرتاح السيرفر
-OVERLAY_TEXT="قناة مايكي | W1pey | بث دربحه بالبايو قناتي اليوتيوب"   
+OVERLAY_TEXT="بث دربحه بالبايو قناتي اليوتيوب"   
 OVERLAY_COLOR="ff0000"             
 OVERLAY_FONT_SIZE="45"            
 OVERLAY_INTERVAL_MIN="5"          
