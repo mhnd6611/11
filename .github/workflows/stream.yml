@@ -1,9 +1,9 @@
-name: Install packages
+name: Install APK packages
 
 on:
   workflow_dispatch:
 
-# ⬇️ هذا السطر السحري يخلي جيثاب يطفي أي رون قديم فوراً ⬇️
+# ⬇️ هذا السطر يقتل الرون القديم فوراً عشان ما يتضاربون ⬇️
 concurrency:
   group: sxb-stream
   cancel-in-progress: true
@@ -39,16 +39,19 @@ jobs:
               install_ok=1
               break
             fi
-            echo "⚠️ محاولة ffmpeg $attempt فشلت/علّقت. إعادة محاولة بعد 5 ثوانٍ..."
             sleep 5
           done
           [ "$install_ok" -eq 1 ] || { echo "❌ فشل تثبيت ffmpeg"; exit 1; }
 
-          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink arabic_reshaper python-bidi
+          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink
 
           mkdir -p ~/.fonts
           curl -sL --max-time 30 "https://raw.githubusercontent.com/google/fonts/main/ofl/changa/Changa-Bold.ttf" -o ~/.fonts/Changa-Bold.ttf
           curl -sL --max-time 30 "https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/static/Orbitron-Bold.ttf" -o ~/.fonts/Orbitron-Bold.ttf
+          
+          [ -f ~/.fonts/Changa-Bold.ttf ] || { echo "❌ فشل تحميل خط Changa"; exit 1; }
+          [ -f ~/.fonts/Orbitron-Bold.ttf ] || { echo "❌ فشل تحميل خط Orbitron"; exit 1; }
+          
           fc-cache -f >/dev/null 2>&1
 
       - name: PATH
@@ -60,10 +63,9 @@ jobs:
         run: |
           setsid nohup bash -c "
             sleep 19200
-            # ⬇️ تم تصحيح اسم الملف هنا ليكون stream.yml ⬇️
             gh workflow run stream.yml --ref '${{ github.ref_name }}'
           " >/tmp/sched.log 2>&1 < /dev/null &
-          echo "✅ تم جدولة الرن التالي"
+          echo "✅ تم جدولة الرون التالي"
 
       - name: تشغيل البث
         env:
