@@ -69,7 +69,7 @@ jobs:
 
       - name: تشغيل البث
         env:
-          RESTREAM_KEY: 're_12215822_event7443f45547114c8aaf6a9153b0da6831'
+          RESTREAM_KEY: 're_12688978_event4bf619a154df42af8e26e9da0d357d80'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
