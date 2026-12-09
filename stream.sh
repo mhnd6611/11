@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V23 (Zero Gap Fix)
+#  Seagull Broadcast — V30 (Full Diagnostic & Error Print)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -17,9 +17,7 @@ RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
 WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
-# ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
-
 FIFO="/tmp/relay_$$.ts"
 
 # 1. تصميم خلفية شاشة الانتظار
@@ -104,10 +102,10 @@ kill_producer() {
 }
 
 start_live() {
-    echo "🔴 بدء سحب البث من كيك..."
+    echo "🔴 محاولة سحب البث من كيك..."
+    # شلنا 2>/dev/null عشان نشوف أخطاء streamlink
     (
-        # نفس أمر V23 الأصلي اللي كان شغال
-        streamlink --http-header "User-Agent=$UA" "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
+        streamlink --http-header "User-Agent=$UA" "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
@@ -143,6 +141,8 @@ OFFLINE_START=0
 
 while true; do
     NOW=$(date +%s)
+    
+    # فحص حالة كيك
     IS_LIVE=$(curl -s -m 5 -A "$UA" "https://kick.com/api/v2/channels/$STREAMER" | grep -o '"is_live":true')
 
     if [ -n "$IS_LIVE" ]; then
@@ -153,8 +153,14 @@ while true; do
             start_live
             MODE="LIVE"
         elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
-            echo "⚠️ انقطع السحب، إعادة المحاولة بعد 5 ثواني..."
-            sleep 5 
+            echo "⚠️ انقطع السحب! إليك الخطأ الحقيقي من كيك:"
+            echo "========== Streamlink Error =========="
+            cat /tmp/sl_err.log 2>/dev/null
+            echo "========== FFmpeg Error =========="
+            cat /tmp/ff_err.log 2>/dev/null
+            echo "==================================="
+            echo "⏳ إعادة المحاولة بعد 15 ثانية..."
+            sleep 15 
             start_live
         fi
         sleep 5
