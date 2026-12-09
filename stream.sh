@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V26 (Unique FIFO Fix)
+#  Seagull Broadcast — V27 (Final Bulletproof)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -20,9 +20,8 @@ mkdir -p "$WORKDIR"
 # ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
 
-# 🔥🔥🔥 الحل: اسم فريد للأنبوب لكل تشغيل 🔥🔥🔥
+# اسم فريد للأنبوب
 FIFO="/tmp/relay_$$.ts"
-echo "🔧 سيتم استخدام الأنبوب الفريد: $FIFO"
 
 # 1. تصميم خلفية شاشة الانتظار
 if [ ! -f "$WORKDIR/standby_bg.png" ]; then
@@ -52,50 +51,43 @@ fi
 echo "$TITLE_AR" > "$WORKDIR/title.txt"
 echo "جاري انتظار عودة البث..." > "$WORKDIR/sub.txt"
 
-# 2. منطق التسليم والتسلّم
-echo "🔍 البحث عن رنات قديمة شغالة..."
+# 2. تنظيف الرنات القديمة
+echo "🔍 البحث عن رنات قديمة..."
 OLD_RUNS=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
 
 if [ -n "$OLD_RUNS" ]; then
     for R in $OLD_RUNS; do
-        echo "🔪 إلغاء الرون القديم: $R"
         timeout 10 gh run cancel "$R" 2>/dev/null || true
     done
-    echo "⏳ انتظار إغلاق الرون القديم بالكامل..."
-    for i in {1..30}; do
+    for i in {1..20}; do
         STILL_RUNNING=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
         if [ -z "$STILL_RUNNING" ]; then break; fi
         sleep 1
     done
-    sleep 3
+    sleep 2
 fi
 
-# 🔥🔥🔥 تنظيف قسري لأي عمليات قديمة 🔥🔥🔥
-echo "🧹 تنظيف أي عمليات قديمة..."
+# تنظيف أي عمليات عالقة
 pkill -9 -f "ffmpeg" 2>/dev/null
 pkill -9 -f "streamlink" 2>/dev/null
-sleep 1
+pkill -9 -f "yt-dlp" 2>/dev/null
 rm -f /tmp/relay*.ts 2>/dev/null
 
-# 3. إنشاء الأنبوب (FIFO) والحفاظ عليه مفتوحاً
+# 3. إنشاء الأنبوب
 mkfifo "$FIFO"
-echo "🛡️ تشغيل حارس الأنبوب..."
 sleep 999999 > "$FIFO" &
 KEEPER_PID=$!
 
-# 4. تشغيل اتصال ريستريم الدائم (Output Process)
+# 4. تشغيل اتصال ريستريم الدائم (المخرج)
 echo "🎬 تشغيل اتصال ريستريم الدائم..."
 (
     while true; do
         ffmpeg -hide_banner -loglevel warning -nostdin \
-            -thread_queue_size 512 \
-            -fflags +genpts+discardcorrupt \
-            -err_detect ignore_err \
+            -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -f mpegts -i "$FIFO" \
             -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
             -max_muxing_queue_size 4096 -flvflags no_duration_filesize \
             -f flv "$RESTREAM_URL"
-        echo "⚠️ الاتصال انقطع! إعادة المحاولة بعد ثانيتين..." >> /tmp/out.log
         sleep 2
     done
 ) > /dev/null 2>&1 &
@@ -115,9 +107,18 @@ kill_producer() {
 }
 
 start_live() {
-    echo "🔴 بدء بث الستريمر..."
+    echo "🔴 بدء سحب البث من كيك..."
     (
-        streamlink --http-header "User-Agent=$UA" --retry-streams 5 --retry-max 10 "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
+        # المحاولة الأولى: yt-dlp (أقوى في كيك)
+        yt-dlp --no-warnings --quiet --no-check-certificates -f "best[protocol^=m3u8]/best" -o - "https://kick.com/$STREAMER" 2>/tmp/yt_err.log | \
+        ffmpeg -hide_banner -loglevel warning -nostdin \
+            -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
+            -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
+            -f mpegts "$FIFO" 2>/tmp/ff_err.log
+
+        # المحاولة الثانية: streamlink (إذا فشل yt-dlp)
+        echo "⚠️ yt-dlp انقطع أو فشل، تجربة streamlink..." >> /tmp/prod.log
+        streamlink --http-header "User-Agent=$UA" --stream-timeout 60 --retry-streams 5 --retry-max 10 "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
@@ -128,7 +129,7 @@ start_live() {
 
 start_standby() {
     local REMAINING=$1
-    echo "⏳ بدء شاشة الانتظار (متبقي: $REMAINING)..."
+    echo "⏳ بدء شاشة الانتظار (متبقي: $REMAINING ثانية)..."
     (
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -re -loop 1 -i "$WORKDIR/standby_bg.png" \
@@ -139,13 +140,13 @@ start_standby() {
                  drawtext=fontfile=$HOME/.fonts/Orbitron-Bold.ttf:text='%{eif\:floor(${REMAINING}-t)/60\:d\:2}\:%{eif\:mod(${REMAINING}-t\,60)\:d\:2}':x=(w-text_w)/2:y=h-250:fontsize=110:fontcolor=#FFD700:box=1:boxcolor=black@0.5:boxborderw=20" \
             -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -pix_fmt yuv420p -g 60 -r 30 \
             -c:a aac -b:a 128k -ar 44100 -ac 2 \
-            -t "$REMAINING" -f mpegts "$FIFO"
+            -t "$REMAINING" -f mpegts "$FIFO" 2>/tmp/ff_standby_err.log
     ) > /dev/null 2>&1 &
     PRODUCER_PID=$!
 }
 
-sleep 3
-echo "🚀 بدء المراقبة (Zero Gap)..."
+sleep 2
+echo "🚀 بدء المراقبة..."
 trap 'kill_producer; kill $OUTPUT_PID $KEEPER_PID 2>/dev/null; rm -f "$FIFO"; exit 0' INT TERM
 
 MODE="INIT"
@@ -158,19 +159,22 @@ while true; do
     if [ -n "$IS_LIVE" ]; then
         OFFLINE_START=0
         if [ "$MODE" != "LIVE" ]; then
-            echo "🟢 الستريمر متصل! تحويل للبث المباشر..."
+            echo "🟢 الستريمر متصل! بدء السحب..."
             kill_producer
             start_live
             MODE="LIVE"
         elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
-            echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
-            sleep 5
+            echo "⚠️ انقطع السحب، إعادة المحاولة بعد 10 ثواني..."
+            # طباعة سبب الخطأ للمساعدة
+            tail -n 1 /tmp/yt_err.log
+            tail -n 1 /tmp/sl_err.log
+            sleep 10 
             start_live
         fi
         sleep 5
     else
         if [ "$MODE" = "LIVE" ]; then
-            echo "📴 طفى البث! بدء عداد الـ 20 دقيقة..."
+            echo "📴 طفى البث! بدء العداد (20 دقيقة)..."
             OFFLINE_START=$NOW
             kill_producer
             start_standby "$MAX_OFFLINE"
