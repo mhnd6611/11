@@ -1,4 +1,4 @@
-name: Seagull
+name: Seagull Broadcast Workflow
 
 on:
   workflow_dispatch:
@@ -42,8 +42,8 @@ jobs:
           done
           [ "$install_ok" -eq 1 ] || { echo "❌ فشل تثبيت ffmpeg"; exit 1; }
 
-          # 🔥 تم إضافة yt-dlp هنا 🔥
-          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink yt-dlp
+          # تثبيت streamlink فقط (بدون yt-dlp عشان ما يخرب)
+          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink
 
           mkdir -p ~/.fonts
           curl -sL --max-time 30 "https://raw.githubusercontent.com/google/fonts/main/ofl/changa/Changa-Bold.ttf" -o ~/.fonts/Changa-Bold.ttf
