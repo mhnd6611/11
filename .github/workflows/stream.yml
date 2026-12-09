@@ -1,11 +1,10 @@
-name: apk Download packages
+name: Seagull
 
 on:
   workflow_dispatch:
 
-# ⬇️ هذا السطر يقتل الرون القديم فوراً عشان ما يتضاربون ⬇️
 concurrency:
-  group: sxb-stream
+  group: seagull-stream
   cancel-in-progress: true
 
 permissions:
@@ -43,7 +42,8 @@ jobs:
           done
           [ "$install_ok" -eq 1 ] || { echo "❌ فشل تثبيت ffmpeg"; exit 1; }
 
-          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink
+          # 🔥 تم إضافة yt-dlp هنا 🔥
+          pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink yt-dlp
 
           mkdir -p ~/.fonts
           curl -sL --max-time 30 "https://raw.githubusercontent.com/google/fonts/main/ofl/changa/Changa-Bold.ttf" -o ~/.fonts/Changa-Bold.ttf
