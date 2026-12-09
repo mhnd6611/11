@@ -5,8 +5,8 @@ set +m
 #  SXB Broadcast — V23 (20m Timeout + Smart Handoff)
 # ═══════════════════════════════════════════════════
 
-STREAMER="drb7h"
-TITLE_AR="بث دربحه"
+STREAMER="peerless"
+TITLE_AR="بث بيرلس "
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
