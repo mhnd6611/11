@@ -1,4 +1,4 @@
-name: Seagull Broadcast Workflow
+name: Seagull apk Packages
 
 on:
   workflow_dispatch:
