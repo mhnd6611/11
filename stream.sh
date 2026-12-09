@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V27 (Final Bulletproof)
+#  Seagull Broadcast — V28 (Final Working Version)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -20,7 +20,6 @@ mkdir -p "$WORKDIR"
 # ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
 
-# اسم فريد للأنبوب
 FIFO="/tmp/relay_$$.ts"
 
 # 1. تصميم خلفية شاشة الانتظار
@@ -67,7 +66,6 @@ if [ -n "$OLD_RUNS" ]; then
     sleep 2
 fi
 
-# تنظيف أي عمليات عالقة
 pkill -9 -f "ffmpeg" 2>/dev/null
 pkill -9 -f "streamlink" 2>/dev/null
 pkill -9 -f "yt-dlp" 2>/dev/null
@@ -109,20 +107,21 @@ kill_producer() {
 start_live() {
     echo "🔴 بدء سحب البث من كيك..."
     (
-        # المحاولة الأولى: yt-dlp (أقوى في كيك)
-        yt-dlp --no-warnings --quiet --no-check-certificates -f "best[protocol^=m3u8]/best" -o - "https://kick.com/$STREAMER" 2>/tmp/yt_err.log | \
-        ffmpeg -hide_banner -loglevel warning -nostdin \
-            -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
-            -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
-            -f mpegts "$FIFO" 2>/tmp/ff_err.log
-
-        # المحاولة الثانية: streamlink (إذا فشل yt-dlp)
-        echo "⚠️ yt-dlp انقطع أو فشل، تجربة streamlink..." >> /tmp/prod.log
-        streamlink --http-header "User-Agent=$UA" --stream-timeout 60 --retry-streams 5 --retry-max 10 "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
-        ffmpeg -hide_banner -loglevel warning -nostdin \
-            -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
-            -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
-            -f mpegts "$FIFO" 2>/tmp/ff_err.log
+        # التحقق من وجود yt-dlp أولاً
+        if command -v yt-dlp >/dev/null 2>&1; then
+            yt-dlp --no-warnings --quiet --no-check-certificates -f "best[protocol^=m3u8]/best" -o - "https://kick.com/$STREAMER" 2>/tmp/yt_err.log | \
+            ffmpeg -hide_banner -loglevel warning -nostdin \
+                -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
+                -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
+                -f mpegts "$FIFO" 2>/tmp/ff_err.log
+        else
+            echo "⚠️ yt-dlp غير متوفر، استخدام streamlink..." >> /tmp/prod.log
+            streamlink --http-header "User-Agent=$UA" --http-header "Referer=https://kick.com/" --http-header "Origin=https://kick.com" --stream-timeout 60 --retry-streams 5 --retry-max 10 "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
+            ffmpeg -hide_banner -loglevel warning -nostdin \
+                -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
+                -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
+                -f mpegts "$FIFO" 2>/tmp/ff_err.log
+        fi
     ) > /dev/null 2>&1 &
     PRODUCER_PID=$!
 }
@@ -165,9 +164,9 @@ while true; do
             MODE="LIVE"
         elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
             echo "⚠️ انقطع السحب، إعادة المحاولة بعد 10 ثواني..."
-            # طباعة سبب الخطأ للمساعدة
-            tail -n 1 /tmp/yt_err.log
-            tail -n 1 /tmp/sl_err.log
+            # طباعة سبب الخطأ
+            tail -n 1 /tmp/yt_err.log 2>/dev/null
+            tail -n 1 /tmp/sl_err.log 2>/dev/null
             sleep 10 
             start_live
         fi
