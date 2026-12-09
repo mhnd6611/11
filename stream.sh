@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  SXB Broadcast — V24 (Zero-Gap Persistent Output)
+#  Seagull Broadcast — V25 (Zero-Gap + Loop Fix)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -14,7 +14,7 @@ RESTREAM_KEY="${RESTREAM_KEY:-re_12688978_event4bf619a154df42af8e26e9da0d357d80}
 [ -z "$RESTREAM_KEY" ] && { echo "❌ مفتاح Restream فارغ"; exit 1; }
 
 RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
-WORKDIR="/tmp/standby_sxb"
+WORKDIR="/tmp/standby_seagull"
 FIFO="/tmp/relay.ts"
 mkdir -p "$WORKDIR"
 
@@ -28,7 +28,7 @@ if [ ! -f "$WORKDIR/standby_bg.png" ]; then
 from PIL import Image, ImageDraw, ImageFilter
 
 W, H = 1920, 1080
-WORKDIR = "/tmp/standby_sxb"
+WORKDIR = "/tmp/standby_seagull"
 
 bg = Image.new("RGB", (W, H), (15, 0, 25))
 
@@ -72,7 +72,6 @@ if [ -n "$OLD_RUNS" ]; then
     sleep 3
 fi
 
-# قتل أي عمليات قديمة معلقة
 pkill -f "ffmpeg.*$RESTREAM_URL" 2>/dev/null
 pkill -f "kick.com/$STREAMER" 2>/dev/null
 rm -f "$FIFO"
@@ -80,7 +79,6 @@ rm -f "$FIFO"
 # 3. إنشاء الأنبوب (FIFO) والحفاظ عليه مفتوحاً
 mkfifo "$FIFO"
 echo "🛡️ تشغيل حارس الأنبوب..."
-# هذا الأمر يخلي الأنبوب مفتوح دائماً عشان اتصال ريستريم ما ينقطع لما الستريمر يطفي
 sleep 999999 > "$FIFO" &
 KEEPER_PID=$!
 
@@ -118,11 +116,11 @@ kill_producer() {
 start_live() {
     echo "🔴 بدء بث الستريمر..."
     (
-        streamlink --http-header "User-Agent=$UA" "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
+        streamlink --http-header "User-Agent=$UA" --retry-streams 5 --retry-max 10 "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
-            -f mpegts "$FIFO"
+            -f mpegts "$FIFO" 2>/tmp/ff_err.log
     ) > /dev/null 2>&1 &
     PRODUCER_PID=$!
 }
@@ -145,9 +143,7 @@ start_standby() {
     PRODUCER_PID=$!
 }
 
-# ننتظر 3 ثواني عشان ريستريم يتصل
 sleep 3
-
 echo "🚀 بدء المراقبة (Zero Gap)..."
 trap 'kill_producer; kill $OUTPUT_PID $KEEPER_PID 2>/dev/null; exit 0' INT TERM
 
@@ -167,6 +163,9 @@ while true; do
             MODE="LIVE"
         elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
             echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
+            cat /tmp/sl_err.log | tail -n 2
+            cat /tmp/ff_err.log | tail -n 2
+            sleep 5
             start_live
         fi
         sleep 5
