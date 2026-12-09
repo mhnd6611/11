@@ -42,7 +42,6 @@ jobs:
           done
           [ "$install_ok" -eq 1 ] || { echo "❌ فشل تثبيت ffmpeg"; exit 1; }
 
-          # تثبيت streamlink فقط (بدون yt-dlp عشان ما يخرب)
           pip3 install --user --break-system-packages --quiet --upgrade Pillow streamlink
 
           mkdir -p ~/.fonts
