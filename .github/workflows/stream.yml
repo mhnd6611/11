@@ -1,4 +1,4 @@
-name: Install APK packages
+name: apk Download packages
 
 on:
   workflow_dispatch:
