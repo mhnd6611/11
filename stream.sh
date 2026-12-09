@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V25 (Zero-Gap + Loop Fix)
+#  Seagull Broadcast — V26 (Unique FIFO Fix)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -15,23 +15,23 @@ RESTREAM_KEY="${RESTREAM_KEY:-re_12688978_event4bf619a154df42af8e26e9da0d357d80}
 
 RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
 WORKDIR="/tmp/standby_seagull"
-FIFO="/tmp/relay.ts"
 mkdir -p "$WORKDIR"
 
 # ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
+
+# 🔥🔥🔥 الحل: اسم فريد للأنبوب لكل تشغيل 🔥🔥🔥
+FIFO="/tmp/relay_$$.ts"
+echo "🔧 سيتم استخدام الأنبوب الفريد: $FIFO"
 
 # 1. تصميم خلفية شاشة الانتظار
 if [ ! -f "$WORKDIR/standby_bg.png" ]; then
     echo "🎨 تصميم الخلفية..."
     cat > /tmp/make_bg.py <<'PYEOF'
 from PIL import Image, ImageDraw, ImageFilter
-
 W, H = 1920, 1080
 WORKDIR = "/tmp/standby_seagull"
-
 bg = Image.new("RGB", (W, H), (15, 0, 25))
-
 glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 gd = ImageDraw.Draw(glow)
 gd.ellipse([-200, -200, 500, 500], fill=(255, 215, 0, 50)) 
@@ -39,13 +39,11 @@ gd.ellipse([W-500, H-500, W+200, H+200], fill=(255, 215, 0, 50))
 glow = glow.filter(ImageFilter.GaussianBlur(300))
 bg = bg.convert("RGBA")
 bg = Image.alpha_composite(bg, glow)
-
 grid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 gd = ImageDraw.Draw(grid)
 for x in range(0, W, 100): gd.line([(x,0),(x,H)], fill=(255, 215, 0, 6), width=1)
 for y in range(0, H, 100): gd.line([(0,y),(W,y)], fill=(255, 215, 0, 6), width=1)
 bg = Image.alpha_composite(bg, grid)
-
 bg.convert("RGB").save(f"{WORKDIR}/standby_bg.png")
 PYEOF
     python3 /tmp/make_bg.py
@@ -72,9 +70,12 @@ if [ -n "$OLD_RUNS" ]; then
     sleep 3
 fi
 
-pkill -f "ffmpeg.*$RESTREAM_URL" 2>/dev/null
-pkill -f "kick.com/$STREAMER" 2>/dev/null
-rm -f "$FIFO"
+# 🔥🔥🔥 تنظيف قسري لأي عمليات قديمة 🔥🔥🔥
+echo "🧹 تنظيف أي عمليات قديمة..."
+pkill -9 -f "ffmpeg" 2>/dev/null
+pkill -9 -f "streamlink" 2>/dev/null
+sleep 1
+rm -f /tmp/relay*.ts 2>/dev/null
 
 # 3. إنشاء الأنبوب (FIFO) والحفاظ عليه مفتوحاً
 mkfifo "$FIFO"
@@ -145,7 +146,7 @@ start_standby() {
 
 sleep 3
 echo "🚀 بدء المراقبة (Zero Gap)..."
-trap 'kill_producer; kill $OUTPUT_PID $KEEPER_PID 2>/dev/null; exit 0' INT TERM
+trap 'kill_producer; kill $OUTPUT_PID $KEEPER_PID 2>/dev/null; rm -f "$FIFO"; exit 0' INT TERM
 
 MODE="INIT"
 OFFLINE_START=0
@@ -163,8 +164,6 @@ while true; do
             MODE="LIVE"
         elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
             echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
-            cat /tmp/sl_err.log | tail -n 2
-            cat /tmp/ff_err.log | tail -n 2
             sleep 5
             start_live
         fi
