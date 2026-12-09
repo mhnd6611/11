@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V30 (Full Diagnostic & Error Print)
+#  Seagull Broadcast — V23 (Direct Pipe - Bulletproof)
 # ═══════════════════════════════════════════════════
 
 STREAMER="Seagull"
@@ -17,8 +17,8 @@ RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
 WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
+# ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
-FIFO="/tmp/relay_$$.ts"
 
 # 1. تصميم خلفية شاشة الانتظار
 if [ ! -f "$WORKDIR/standby_bg.png" ]; then
@@ -66,57 +66,45 @@ fi
 
 pkill -9 -f "ffmpeg" 2>/dev/null
 pkill -9 -f "streamlink" 2>/dev/null
-rm -f /tmp/relay*.ts 2>/dev/null
 
-# 3. إنشاء الأنبوب والحارس
-mkfifo "$FIFO"
-sleep 999999 > "$FIFO" &
-KEEPER_PID=$!
+# 3. دوال البث (Direct Pipe)
+LIVE_PID=""
+STANDBY_PID=""
 
-# 4. تشغيل اتصال ريستريم الدائم (المخرج)
-echo "🎬 تشغيل اتصال ريستريم الدائم..."
-(
-    while true; do
-        ffmpeg -hide_banner -loglevel warning -nostdin \
-            -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
-            -f mpegts -i "$FIFO" \
-            -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
-            -max_muxing_queue_size 4096 -flvflags no_duration_filesize \
-            -f flv "$RESTREAM_URL"
-        sleep 2
-    done
-) > /dev/null 2>&1 &
-OUTPUT_PID=$!
-
-PRODUCER_PID=""
-
-kill_producer() {
-    if [ -n "$PRODUCER_PID" ]; then
-        kill -TERM "$PRODUCER_PID" 2>/dev/null
-        sleep 1
-        kill -KILL "$PRODUCER_PID" 2>/dev/null
-        wait "$PRODUCER_PID" 2>/dev/null
-        PRODUCER_PID=""
+kill_all() {
+    if [ -n "$LIVE_PID" ]; then
+        kill -TERM "$LIVE_PID" 2>/dev/null
+        wait "$LIVE_PID" 2>/dev/null
+        LIVE_PID=""
     fi
-    pkill -f "kick.com/$STREAMER" 2>/dev/null
+    if [ -n "$STANDBY_PID" ]; then
+        kill -TERM "$STANDBY_PID" 2>/dev/null
+        wait "$STANDBY_PID" 2>/dev/null
+        STANDBY_PID=""
+    fi
+    pkill -P $$ 2>/dev/null
 }
 
 start_live() {
-    echo "🔴 محاولة سحب البث من كيك..."
-    # شلنا 2>/dev/null عشان نشوف أخطاء streamlink
+    echo "🔴 بث مباشر: $STREAMER"
     (
-        streamlink --http-header "User-Agent=$UA" "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
+        streamlink --http-header "User-Agent=$UA" \
+            --http-header "Referer=https://kick.com/" \
+            --http-header "Origin=https://kick.com" \
+            --stream-timeout 60 --retry-streams 5 --retry-max 10 \
+            "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
-            -f mpegts "$FIFO" 2>/tmp/ff_err.log
-    ) > /dev/null 2>&1 &
-    PRODUCER_PID=$!
+            -max_muxing_queue_size 4096 -flvflags no_duration_filesize \
+            -f flv "$RESTREAM_URL"
+    ) >/dev/null 2>&1 &
+    LIVE_PID=$!
 }
 
 start_standby() {
     local REMAINING=$1
-    echo "⏳ بدء شاشة الانتظار (متبقي: $REMAINING ثانية)..."
+    echo "⏳ شاشة انتظار (متبقي: $REMAINING ثانية)..."
     (
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -re -loop 1 -i "$WORKDIR/standby_bg.png" \
@@ -127,40 +115,32 @@ start_standby() {
                  drawtext=fontfile=$HOME/.fonts/Orbitron-Bold.ttf:text='%{eif\:floor(${REMAINING}-t)/60\:d\:2}\:%{eif\:mod(${REMAINING}-t\,60)\:d\:2}':x=(w-text_w)/2:y=h-250:fontsize=110:fontcolor=#FFD700:box=1:boxcolor=black@0.5:boxborderw=20" \
             -c:v libx264 -preset ultrafast -tune zerolatency -threads 1 -pix_fmt yuv420p -g 60 -r 30 \
             -c:a aac -b:a 128k -ar 44100 -ac 2 \
-            -t "$REMAINING" -f mpegts "$FIFO" 2>/tmp/ff_standby_err.log
-    ) > /dev/null 2>&1 &
-    PRODUCER_PID=$!
+            -t "$REMAINING" -f flv "$RESTREAM_URL"
+    ) >/dev/null 2>&1 &
+    STANDBY_PID=$!
 }
 
-sleep 2
+# 4. الحلقة الرئيسية
 echo "🚀 بدء المراقبة..."
-trap 'kill_producer; kill $OUTPUT_PID $KEEPER_PID 2>/dev/null; rm -f "$FIFO"; exit 0' INT TERM
+trap 'kill_all; exit 0' INT TERM
 
 MODE="INIT"
 OFFLINE_START=0
 
 while true; do
     NOW=$(date +%s)
-    
-    # فحص حالة كيك
     IS_LIVE=$(curl -s -m 5 -A "$UA" "https://kick.com/api/v2/channels/$STREAMER" | grep -o '"is_live":true')
 
     if [ -n "$IS_LIVE" ]; then
         OFFLINE_START=0
         if [ "$MODE" != "LIVE" ]; then
-            echo "🟢 الستريمر متصل! بدء السحب..."
-            kill_producer
+            echo "🟢 الستريمر متصل! تحويل للبث المباشر..."
+            kill_all
             start_live
             MODE="LIVE"
-        elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
-            echo "⚠️ انقطع السحب! إليك الخطأ الحقيقي من كيك:"
-            echo "========== Streamlink Error =========="
-            cat /tmp/sl_err.log 2>/dev/null
-            echo "========== FFmpeg Error =========="
-            cat /tmp/ff_err.log 2>/dev/null
-            echo "==================================="
-            echo "⏳ إعادة المحاولة بعد 15 ثانية..."
-            sleep 15 
+        elif [ -z "$LIVE_PID" ] || ! kill -0 "$LIVE_PID" 2>/dev/null; then
+            echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
+            sleep 5
             start_live
         fi
         sleep 5
@@ -168,7 +148,7 @@ while true; do
         if [ "$MODE" = "LIVE" ]; then
             echo "📴 طفى البث! تحويل فوري لشاشة الانتظار..."
             OFFLINE_START=$NOW
-            kill_producer
+            kill_all
             start_standby "$MAX_OFFLINE"
             MODE="STANDBY"
         elif [ "$MODE" = "STANDBY" ]; then
@@ -176,15 +156,15 @@ while true; do
             REMAINING=$((MAX_OFFLINE - ELAPSED))
             if [ "$REMAINING" -le 0 ]; then
                 echo "🛑 انتهى الوقت. إيقاف الإرسال..."
-                kill_producer
+                kill_all
                 MODE="DEAD"
-            elif [ -z "$PRODUCER_PID" ] || ! kill -0 "$PRODUCER_PID" 2>/dev/null; then
+            elif [ -z "$STANDBY_PID" ] || ! kill -0 "$STANDBY_PID" 2>/dev/null; then
                 echo "⚠️ توقفت شاشة الانتظار، إعادة التشغيل..."
                 start_standby "$REMAINING"
             fi
         elif [ "$MODE" = "INIT" ] || [ "$MODE" = "DEAD" ]; then
             echo "💤 في انتظار الستريمر..."
-            kill_producer
+            kill_all
             MODE="DEAD"
         fi
         sleep 10
