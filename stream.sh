@@ -5,7 +5,7 @@ set +m
 #  Seagull Broadcast — V23 (Direct Pipe - Bulletproof)
 # ═══════════════════════════════════════════════════
 
-STREAMER="Id7o"
+STREAMER="FHLWY"
 TITLE_AR="بث سايكو دام | ابو داحم"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
