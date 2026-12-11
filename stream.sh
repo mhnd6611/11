@@ -5,8 +5,8 @@ set +m
 #  Seagull Broadcast — V24 (Exact 20m Timer + Stop Run)
 # ═══════════════════════════════════════════════════
 
-STREAMER="F1AISAL"
-TITLE_AR="انتظار | بث عقاب المخلوط "
+STREAMER="DRB7H"
+TITLE_AR="دربحه | بث بث دربحه "
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
