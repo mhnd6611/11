@@ -3,10 +3,6 @@ name: Seagull apk Packages
 on:
   workflow_dispatch:
 
-concurrency:
-  group: seagull-stream
-  cancel-in-progress: true
-
 permissions:
   actions: write
   contents: read
