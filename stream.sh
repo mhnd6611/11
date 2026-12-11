@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V23 (Direct Pipe - Bulletproof)
+#  Seagull Broadcast — V23 (Stable & Fixed Loop)
 # ═══════════════════════════════════════════════════
 
 STREAMER="F1AISAL"
@@ -53,6 +53,7 @@ echo "🔍 البحث عن رنات قديمة..."
 OLD_RUNS=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
 
 if [ -n "$OLD_RUNS" ]; then
+    echo "🔪 جاري إلغاء الرون القديم للسماح بالتبديل السلس..."
     for R in $OLD_RUNS; do
         timeout 10 gh run cancel "$R" 2>/dev/null || true
     done
@@ -61,7 +62,7 @@ if [ -n "$OLD_RUNS" ]; then
         if [ -z "$STILL_RUNNING" ]; then break; fi
         sleep 1
     done
-    sleep 2
+    sleep 3
 fi
 
 pkill -9 -f "ffmpeg" 2>/dev/null
@@ -92,7 +93,7 @@ start_live() {
             --http-header "Referer=https://kick.com/" \
             --http-header "Origin=https://kick.com" \
             --stream-timeout 60 --retry-streams 5 --retry-max 10 \
-            "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
+            "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
@@ -139,8 +140,11 @@ while true; do
             start_live
             MODE="LIVE"
         elif [ -z "$LIVE_PID" ] || ! kill -0 "$LIVE_PID" 2>/dev/null; then
-            echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
-            sleep 5
+            echo "⚠️ انقطع البث المباشر، إعادة المحاولة بعد 15 ثانية..."
+            echo "========= سبب الانقطاع ========="
+            tail -n 3 /tmp/sl_err.log 2>/dev/null
+            echo "==============================="
+            sleep 15  # <--- هذا السطر يمنع اللفة المفرغة
             start_live
         fi
         sleep 5
