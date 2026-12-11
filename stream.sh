@@ -2,7 +2,7 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V23 (Stable & Fixed Loop)
+#  Seagull Broadcast — V24 (Exact 20m Timer + Stop Run)
 # ═══════════════════════════════════════════════════
 
 STREAMER="F1AISAL"
@@ -17,7 +17,7 @@ RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
 WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
-# ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
+# ⬇️⬇️⬇️ مدة الانتظار بالثواني (1200 = 20 دقيقة). عدل الرقم هنا إذا تبي تغيرها ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
 
 # 1. تصميم خلفية شاشة الانتظار
@@ -53,7 +53,6 @@ echo "🔍 البحث عن رنات قديمة..."
 OLD_RUNS=$(gh run list --workflow="stream.yml" --status=in_progress --json databaseId --jq '.[].databaseId' 2>/dev/null | awk -v m="$GITHUB_RUN_ID" '$1 != m')
 
 if [ -n "$OLD_RUNS" ]; then
-    echo "🔪 جاري إلغاء الرون القديم للسماح بالتبديل السلس..."
     for R in $OLD_RUNS; do
         timeout 10 gh run cancel "$R" 2>/dev/null || true
     done
@@ -62,13 +61,13 @@ if [ -n "$OLD_RUNS" ]; then
         if [ -z "$STILL_RUNNING" ]; then break; fi
         sleep 1
     done
-    sleep 3
+    sleep 2
 fi
 
 pkill -9 -f "ffmpeg" 2>/dev/null
 pkill -9 -f "streamlink" 2>/dev/null
 
-# 3. دوال البث (Direct Pipe)
+# 3. دوال البث
 LIVE_PID=""
 STANDBY_PID=""
 
@@ -93,7 +92,7 @@ start_live() {
             --http-header "Referer=https://kick.com/" \
             --http-header "Origin=https://kick.com" \
             --stream-timeout 60 --retry-streams 5 --retry-max 10 \
-            "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
+            "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
             -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
@@ -140,17 +139,15 @@ while true; do
             start_live
             MODE="LIVE"
         elif [ -z "$LIVE_PID" ] || ! kill -0 "$LIVE_PID" 2>/dev/null; then
-            echo "⚠️ انقطع البث المباشر، إعادة المحاولة بعد 15 ثانية..."
-            echo "========= سبب الانقطاع ========="
-            tail -n 3 /tmp/sl_err.log 2>/dev/null
-            echo "==============================="
-            sleep 15  # <--- هذا السطر يمنع اللفة المفرغة
+            echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
+            sleep 5
             start_live
         fi
         sleep 5
     else
-        if [ "$MODE" = "LIVE" ]; then
-            echo "📴 طفى البث! تحويل فوري لشاشة الانتظار..."
+        # الستريمر أوفلاين (سواء كان طافي من البداية أو قطع)
+        if [ "$MODE" = "LIVE" ] || [ "$MODE" = "INIT" ]; then
+            echo "📴 الستريمر غير متصل! بدء شاشة الانتظار (20 دقيقة)..."
             OFFLINE_START=$NOW
             kill_all
             start_standby "$MAX_OFFLINE"
@@ -158,18 +155,16 @@ while true; do
         elif [ "$MODE" = "STANDBY" ]; then
             ELAPSED=$((NOW - OFFLINE_START))
             REMAINING=$((MAX_OFFLINE - ELAPSED))
+            
             if [ "$REMAINING" -le 0 ]; then
-                echo "🛑 انتهى الوقت. إيقاف الإرسال..."
+                # ⬇️ هنا ينتهي الرون بالكامل إذا كملت الـ 20 دقيقة
+                echo "🛑 انتهى وقت الانتظار (20 دقيقة). إيقاف البث وإنهاء الرون نهائياً."
                 kill_all
-                MODE="DEAD"
+                exit 0
             elif [ -z "$STANDBY_PID" ] || ! kill -0 "$STANDBY_PID" 2>/dev/null; then
                 echo "⚠️ توقفت شاشة الانتظار، إعادة التشغيل..."
                 start_standby "$REMAINING"
             fi
-        elif [ "$MODE" = "INIT" ] || [ "$MODE" = "DEAD" ]; then
-            echo "💤 في انتظار الستريمر..."
-            kill_all
-            MODE="DEAD"
         fi
         sleep 10
     fi
