@@ -2,10 +2,10 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V25 (Stable & Loop Fix)
+#  Seagull Broadcast — V26 (Stable & Diagnostic)
 # ═══════════════════════════════════════════════════
 
-STREAMER="abo_khrbaa"
+STREAMER="abo_Khrbaa"
 TITLE_AR="بث عقاب المخلوط | تجريبي"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -88,23 +88,13 @@ kill_all() {
 start_live() {
     echo "🔴 بث مباشر: $STREAMER"
     (
-        # 🟢 الحل 1: منع streamlink من الإغلاق المبكر
-        streamlink --http-header "User-Agent=$UA" \
-            --http-header "Referer=https://kick.com/" \
-            --http-header "Origin=https://kick.com" \
-            --stream-segmented-queue-deadline 0 \
-            --stream-timeout 120 --retry-streams 5 --retry-max 10 \
-            "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
+        # الكود الأساسي البسيط اللي ما ينهار
+        streamlink --http-header "User-Agent=$UA" "https://kick.com/$STREAMER" best --stdout 2>/tmp/sl_err.log | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
-            -i pipe:0 \
-            # 🟢 الحل 2: منع التعليق عند تغيير المصدر
-            -reorder_queue_size 0 \
-            -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
+            -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
             -max_muxing_queue_size 4096 -flvflags no_duration_filesize \
-            # 🟢 الحل 3: إعادة الاتصال التلقائي بـ ريستريم
-            -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
-            -f flv "$RESTREAM_URL"
+            -f flv "$RESTREAM_URL" 2>/tmp/ff_err.log
     ) >/dev/null 2>&1 &
     LIVE_PID=$!
 }
@@ -146,8 +136,14 @@ while true; do
             start_live
             MODE="LIVE"
         elif [ -z "$LIVE_PID" ] || ! kill -0 "$LIVE_PID" 2>/dev/null; then
-            echo "⚠️ انقطع البث المباشر، إعادة المحاولة..."
-            sleep 5
+            echo "⚠️ انقطع البث المباشر! إليك الخطأ:"
+            echo "=== Streamlink Error ==="
+            tail -n 3 /tmp/sl_err.log 2>/dev/null
+            echo "=== FFmpeg Error ==="
+            tail -n 3 /tmp/ff_err.log 2>/dev/null
+            echo "========================"
+            echo "⏳ إعادة المحاولة بعد 15 ثانية..."
+            sleep 15
             start_live
         fi
         sleep 5
