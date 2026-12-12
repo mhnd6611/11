@@ -5,8 +5,8 @@ set +m
 #  Seagull Broadcast — V24 (Exact 20m Timer + Stop Run)
 # ═══════════════════════════════════════════════════
 
-STREAMER="DRB7H"
-TITLE_AR="ريسبكت | بث  دربحه "
+STREAMER="abo_khrbaa"
+TITLE_AR="ريسبكت | ابو كهرباء"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
