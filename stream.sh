@@ -2,11 +2,11 @@
 set +m
 
 # ═══════════════════════════════════════════════════
-#  Seagull Broadcast — V24 (Exact 20m Timer + Stop Run)
+#  Seagull Broadcast — V25 (Fixed Freeze & Early Disconnect)
 # ═══════════════════════════════════════════════════
 
 STREAMER="abo_khrbaa"
-TITLE_AR="ريسبكت | ابو كهرباء"
+TITLE_AR="بث عقاب المخلوط | تجريبي"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -17,7 +17,7 @@ RESTREAM_URL="rtmp://live.restream.io/live/$RESTREAM_KEY"
 WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
-# ⬇️⬇️⬇️ مدة الانتظار بالثواني (1200 = 20 دقيقة). عدل الرقم هنا إذا تبي تغيرها ⬇️⬇️⬇️
+# ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
 MAX_OFFLINE=1200 
 
 # 1. تصميم خلفية شاشة الانتظار
@@ -88,15 +88,22 @@ kill_all() {
 start_live() {
     echo "🔴 بث مباشر: $STREAMER"
     (
+        # 🟢 الحل 1: منع streamlink من الإغلاق المبكر
         streamlink --http-header "User-Agent=$UA" \
             --http-header "Referer=https://kick.com/" \
             --http-header "Origin=https://kick.com" \
-            --stream-timeout 60 --retry-streams 5 --retry-max 10 \
+            --stream-segmented-queue-deadline 0 \
+            --stream-timeout 120 --retry-streams 5 --retry-max 10 \
             "https://kick.com/$STREAMER" best --stdout 2>/dev/null | \
         ffmpeg -hide_banner -loglevel warning -nostdin \
             -thread_queue_size 512 -fflags +genpts+discardcorrupt -err_detect ignore_err \
-            -i pipe:0 -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
+            -i pipe:0 \
+            # 🟢 الحل 2: منع التعليق عند تغيير المصدر
+            -reorder_queue_size 0 \
+            -c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 \
             -max_muxing_queue_size 4096 -flvflags no_duration_filesize \
+            # 🟢 الحل 3: إعادة الاتصال التلقائي بـ ريستريم
+            -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
             -f flv "$RESTREAM_URL"
     ) >/dev/null 2>&1 &
     LIVE_PID=$!
@@ -145,7 +152,6 @@ while true; do
         fi
         sleep 5
     else
-        # الستريمر أوفلاين (سواء كان طافي من البداية أو قطع)
         if [ "$MODE" = "LIVE" ] || [ "$MODE" = "INIT" ]; then
             echo "📴 الستريمر غير متصل! بدء شاشة الانتظار (20 دقيقة)..."
             OFFLINE_START=$NOW
@@ -157,7 +163,6 @@ while true; do
             REMAINING=$((MAX_OFFLINE - ELAPSED))
             
             if [ "$REMAINING" -le 0 ]; then
-                # ⬇️ هنا ينتهي الرون بالكامل إذا كملت الـ 20 دقيقة
                 echo "🛑 انتهى وقت الانتظار (20 دقيقة). إيقاف البث وإنهاء الرون نهائياً."
                 kill_all
                 exit 0
