@@ -5,8 +5,8 @@ set +m
 #  Seagull Broadcast — V26 (Stable & Diagnostic)
 # ═══════════════════════════════════════════════════
 
-STREAMER="wolf"
-TITLE_AR="بث عقاب المخلوط | تجريبي"
+STREAMER="TAF86"
+TITLE_AR="بث تجريبي لاتجي"
 SUBTITLE_AR="تكبيس عشان البث يستمر وما ينحضر"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -18,7 +18,7 @@ WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
 # ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
-MAX_OFFLINE=1200 
+MAX_OFFLINE=5000
 
 # 1. تصميم خلفية شاشة الانتظار
 if [ ! -f "$WORKDIR/standby_bg.png" ]; then
