@@ -18,7 +18,7 @@ WORKDIR="/tmp/standby_seagull"
 mkdir -p "$WORKDIR"
 
 # ⬇️⬇️⬇️ مدة الانتظار (1200 ثانية = 20 دقيقة) ⬇️⬇️⬇️
-MAX_OFFLINE=2000
+MAX_OFFLINE=1120
 
 # 1. تصميم خلفية شاشة الانتظار
 if [ ! -f "$WORKDIR/standby_bg.png" ]; then
